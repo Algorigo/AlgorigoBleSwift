@@ -142,6 +142,7 @@ open class BleDevice: NSObject {
         didSet {
             if (connectionState == .DISCONNECTED) {
                 discoverSubject = PublishSubject<Any>()
+                characteristicSubject = ReplaySubject<CBCharacteristic>.createUnbounded()
                 notificationObservableDic.values.forEach { (tuple) in
                     tuple.subject.onError(DisconnectedError())
                 }
@@ -154,7 +155,9 @@ open class BleDevice: NSObject {
     }
     fileprivate var disposable: Disposable! = nil
     fileprivate var peripheral: CBPeripheral! = nil
-    fileprivate let characteristicSubject = ReplaySubject<CBCharacteristic>.createUnbounded()
+    // 한 번의 연결에서 탐색한 characteristic 만 재생해야 하므로 연결이 끊길 때와 탐색을 시작할 때 새로 만듦
+    // (재연결 후 이전 연결의 무효화된 CBCharacteristic 을 재생하면 읽기/쓰기/알림 설정이 실패하고 메모리도 계속 늘어남)
+    fileprivate var characteristicSubject = ReplaySubject<CBCharacteristic>.createUnbounded()
     fileprivate var characteristicDic = AtomicValue([String: (subject: ReplaySubject<Data>, data: Data)]())
     fileprivate var notificationObservableDic: [String: (observable: Observable<Observable<Data>>, subject: ReplaySubject<Observable<Data>>)] = [:]
     fileprivate var notificationDic: [String: PublishSubject<Data>] = [:]
@@ -245,6 +248,7 @@ open class BleDevice: NSObject {
     }
     
     fileprivate func discover() {
+        characteristicSubject = ReplaySubject<CBCharacteristic>.createUnbounded()
         connectionState = .DISCOVERING
         peripheral.discoverServices(nil)
     }
