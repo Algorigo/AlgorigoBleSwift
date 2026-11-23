@@ -10,6 +10,7 @@ import Foundation
 import RxSwift
 import RxRelay
 import CoreBluetooth
+import NordicWiFiProvisioner_BLE
 
 open class InitializableBleDevice: BleDevice {
     
@@ -18,6 +19,12 @@ open class InitializableBleDevice: BleDevice {
     
     required public init(_ peripheral: CBPeripheral) {
         super.init(peripheral)
+    }
+    
+    /// Nordic Wi-Fi 프로비저닝 기기용. scanResult 가 있어야 initializeProvisioning() 등 프로비저닝 API 를 쓸 수 있음
+    /// (지정 이니셜라이저를 따로 정의하지 않은 서브클래스는 이 이니셜라이저를 그대로 상속함)
+    public override init(peripheral: CBPeripheral, scanResult: ScanResult) {
+        super.init(peripheral: peripheral, scanResult: scanResult)
     }
     
     public override var connectionStateObservable: Observable<BleDevice.ConnectionState> {

@@ -55,7 +55,7 @@ Tests are Xcode templates only. Real verification needs a physical device with B
 
 **`InitializableBleDevice`** is the base class for real device drivers. Override `initialzeCompletable()` (note the spelling) to run a post-connect handshake. It runs after `connect`/reconnect plus a 100 ms delay.
 - Until the handshake completes, `connectionState` reports `.DISCOVERING` and `connected` is `false`. `.CONNECTED` is filtered out of `connectionStateObservable`.
-- Subclasses only have `required init(_ peripheral:)`. The `scanResult` initializer is not inherited, so an `InitializableBleDevice` subclass can't do Nordic provisioning.
+- It has `required init(_ peripheral:)` and `init(peripheral:scanResult:)`. A subclass that defines no designated initializers inherits both, so it can be built with a Nordic `ScanResult` and use the provisioning API (this is how SmartChairBle's `SC50Device` needs to be created).
 
 ## Gotchas
 
