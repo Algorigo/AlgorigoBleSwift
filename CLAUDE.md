@@ -61,6 +61,9 @@ Tests are Xcode templates only. Real verification needs a physical device with B
 
 - Characteristic matching compares against `CBUUID.uuidString`. Pass 128-bit UUIDs in uppercase and 16-bit UUIDs in short form (for example `"2A19"`).
 - If a read is pending on a characteristic that also notifies, the next value goes to the read, not to the notification stream (`peripheral(_:didUpdateValueFor:error:)`).
+- A read or write whose delegate callback carries an `error` fails its `Single` with that error. It never reports the old or sent value as success. A notification update with an error emits nothing.
+- `characteristicSubject` replays only the current connection's characteristics. It is recreated when the state becomes `.DISCONNECTED` and when discovery starts, because a stale `CBCharacteristic` from an earlier connection fails reads and writes ("API MISUSE").
+- Discovery callbacks never force-unwrap `peripheral.services` / `service.characteristics`; a discovery error is logged and skipped.
 - `ConnectionState.DISCOVERING` has the raw value `"DISCONVERING"` (sic). Don't persist or compare raw values.
 - The sample app `App/App/ViewController.swift` hardcodes a test Wi-Fi SSID and password for provisioning. Don't copy it, and don't add more credentials.
 - `.gitignore` lists `*.xcworkspacedata` and `Package.resolved`, but the workspace's copies are already tracked, so edits to them still show up in diffs.
