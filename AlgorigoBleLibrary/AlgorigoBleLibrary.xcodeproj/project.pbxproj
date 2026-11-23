@@ -16,6 +16,8 @@
 		EE236CEC24A5CB6A0012C04E /* RxSwift in Frameworks */ = {isa = PBXBuildFile; productRef = EE236CEB24A5CB6A0012C04E /* RxSwift */; };
 		EE236CEE24A5CB6A0012C04E /* RxCocoa in Frameworks */ = {isa = PBXBuildFile; productRef = EE236CED24A5CB6A0012C04E /* RxCocoa */; };
 		EE236D4124A60D280012C04E /* BleDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE236D4024A60D280012C04E /* BleDevice.swift */; };
+		A1B2C3D4E5F60718293A4B02 /* RequestQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B01 /* RequestQueue.swift */; };
+		A1B2C3D4E5F60718293A4B04 /* RequestQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B03 /* RequestQueueTests.swift */; };
 		EE236D4624A60D330012C04E /* FirstOrError.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE236D4324A60D330012C04E /* FirstOrError.swift */; };
 		EE3AB1A724FC80F600886D42 /* AlgorigoBleLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE3AB1A524FC80F600886D42 /* AlgorigoBleLibrary.swift */; };
 		EE3AB1A824FC80F600886D42 /* BluetoothManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE3AB1A624FC80F600886D42 /* BluetoothManager.swift */; };
@@ -40,6 +42,8 @@
 		EE236CD124A5CA790012C04E /* AlgorigoBleLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlgorigoBleLibraryTests.swift; sourceTree = "<group>"; };
 		EE236CD324A5CA790012C04E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		EE236D4024A60D280012C04E /* BleDevice.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BleDevice.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B01 /* RequestQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestQueue.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B03 /* RequestQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RequestQueueTests.swift; sourceTree = "<group>"; };
 		EE236D4324A60D330012C04E /* FirstOrError.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FirstOrError.swift; sourceTree = "<group>"; };
 		EE3AB1A524FC80F600886D42 /* AlgorigoBleLibrary.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AlgorigoBleLibrary.swift; sourceTree = "<group>"; };
 		EE3AB1A624FC80F600886D42 /* BluetoothManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BluetoothManager.swift; sourceTree = "<group>"; };
@@ -92,6 +96,7 @@
 				EE3AB1A524FC80F600886D42 /* AlgorigoBleLibrary.swift */,
 				EE3AB1A624FC80F600886D42 /* BluetoothManager.swift */,
 				EE236D4024A60D280012C04E /* BleDevice.swift */,
+				A1B2C3D4E5F60718293A4B01 /* RequestQueue.swift */,
 				1143C5AC251C43F60030A119 /* InitializableBleDevice.swift */,
 				EE236D4324A60D330012C04E /* FirstOrError.swift */,
 				04F93BA82DE448B800B773F3 /* ProvisioningDelegateWrappers.swift */,
@@ -104,6 +109,7 @@
 			isa = PBXGroup;
 			children = (
 				EE236CD124A5CA790012C04E /* AlgorigoBleLibraryTests.swift */,
+				A1B2C3D4E5F60718293A4B03 /* RequestQueueTests.swift */,
 				EE236CD324A5CA790012C04E /* Info.plist */,
 			);
 			path = AlgorigoBleLibraryTests;
@@ -234,6 +240,7 @@
 				04F93BA92DE448B800B773F3 /* ProvisioningDelegateWrappers.swift in Sources */,
 				EE3AB1A824FC80F600886D42 /* BluetoothManager.swift in Sources */,
 				EE236D4124A60D280012C04E /* BleDevice.swift in Sources */,
+				A1B2C3D4E5F60718293A4B02 /* RequestQueue.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -242,6 +249,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EE236CD224A5CA790012C04E /* AlgorigoBleLibraryTests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B04 /* RequestQueueTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
