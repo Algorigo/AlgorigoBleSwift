@@ -63,6 +63,7 @@ open class BleDevice: NSObject {
     class CommunicationError : Error {}
     class DeviceManagerNotInitializedError: Error {}
     class UnsupportedProvisioningError: Error {}
+    class WriteWithoutResponseNotSupportedError: Error {}
     
     class AtomicValue<T> {
         let queue = DispatchQueue(label: "queue")
@@ -140,6 +141,8 @@ open class BleDevice: NSObject {
     // (재연결 후 이전 연결의 무효화된 CBCharacteristic 을 재생하면 읽기/쓰기/알림 설정이 실패하고 메모리도 계속 늘어남)
     fileprivate var characteristicSubject = ReplaySubject<CBCharacteristic>.createUnbounded()
     fileprivate var characteristicDic = AtomicValue([String: (subject: ReplaySubject<Data>, data: Data)]())
+    /// peripheralIsReady(toSendWriteWithoutResponse:) 신호 (응답 없는 쓰기의 전송 버퍼가 비었음)
+    fileprivate let writeWithoutResponseReadySubject = PublishSubject<Void>()
     fileprivate var notificationObservableDic: [String: (observable: Observable<Observable<Data>>, subject: ReplaySubject<Observable<Data>>)] = [:]
     fileprivate var notificationDic: [String: PublishSubject<Data>] = [:]
     // 알림 활성화(CCCD 쓰기) 결과를 기다리는 요청. didUpdateNotificationStateFor 에서 끝냄
@@ -303,6 +306,15 @@ open class BleDevice: NSObject {
         }
     }
     
+    /// 응답 없는 쓰기(.withoutResponse). 기기의 쓰기 완료 응답을 기다리지 않아 처리량이 높지만 전달을 보장하지 않음.
+    /// CoreBluetooth 전송 버퍼가 차 있으면(canSendWriteWithoutResponse == false) 비워질 때까지 최대 timeout 초 기다린 뒤 씀.
+    /// 특성이 writeWithoutResponse 를 지원하지 않으면 실패함. 성공하면 보낸 데이터를 돌려줌
+    public func writeCharacteristicWithoutResponse(uuid: String, data: Data, timeout: TimeInterval = BleDevice.defaultResponseTimeout) -> Single<Data> {
+        return enqueueRequest { device, completion in
+            device.processWriteWithoutResponseData(characteristicUuid: uuid, data: data, readyTimeout: timeout, completion: completion)
+        }
+    }
+
     /// 요청을 전역 큐에 넣고, 차례가 되면 process 를 실행함. 대기 중에 구독을 해제하면 실행하지 않음
     fileprivate func enqueueRequest(_ process: @escaping (BleDevice, @escaping (Result<Data, Error>) -> Void) -> Void) -> Single<Data> {
         return Single.create { [weak self] observer in
@@ -660,6 +672,44 @@ open class BleDevice: NSObject {
             })
     }
     
+    fileprivate func processWriteWithoutResponseData(characteristicUuid: String, data: Data, readyTimeout: TimeInterval, completion: @escaping (Result<Data, Error>) -> Void) {
+        _ = getConnectedCompletable()
+            .andThen(getCharacteristic(uuid: characteristicUuid))
+            .flatMap { (characteristic) -> Single<Data> in
+                guard characteristic.properties.contains(.writeWithoutResponse) else {
+                    return Single.error(WriteWithoutResponseNotSupportedError())
+                }
+                return BleDevice.waitUntilReadyToSend(
+                    canSend: { [weak self] in self?.peripheral.canSendWriteWithoutResponse ?? true },
+                    ready: self.writeWithoutResponseReadySubject.asObservable(),
+                    timeout: readyTimeout
+                )
+                .andThen(Single.deferred {
+                    self.peripheral.writeValue(data, for: characteristic, type: .withoutResponse)
+                    return Single.just(data)
+                })
+            }
+            .timeout(BleDevice.dispatchInterval(readyTimeout + BleDevice.requestOverheadSeconds), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
+            .subscribe(onSuccess: { (data) in
+                completion(.success(data))
+            }, onFailure: { (error) in
+                completion(.failure(error))
+            })
+    }
+
+    /// 지금 보낼 수 있으면 바로, 아니면 ready 신호가 올 때까지(최대 timeout 초) 기다림.
+    /// ready 를 먼저 구독한 뒤 canSend 를 확인해, 확인과 구독 사이에 온 신호를 놓치지 않음
+    static func waitUntilReadyToSend(canSend: @escaping () -> Bool, ready: Observable<Void>, timeout: TimeInterval, scheduler: SchedulerType = ConcurrentDispatchQueueScheduler(qos: .background)) -> Completable {
+        return Observable.merge(
+            ready,
+            Observable<Void>.deferred { canSend() ? .just(()) : .empty() }
+        )
+        .take(1)
+        .ignoreElements()
+        .asCompletable()
+        .timeout(dispatchInterval(timeout), scheduler: scheduler)
+    }
+
     /// 알림을 켜고 didUpdateNotificationStateFor 로 결과를 받은 뒤에 스트림을 내보냄.
     /// 예전에는 setNotifyValue 직후 바로 내보내 CCCD 쓰기 실패를 알 수 없었음. 실패하거나 3초 안에 결과가 없으면 오류로 끝냄
     fileprivate func processNotificationEnableData(subject: ReplaySubject<Observable<Data>>, characteristicUuid: String) {
@@ -840,5 +890,9 @@ extension BleDevice: CBPeripheralDelegate {
     }
     
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor descriptor: CBDescriptor, error: Error?) {
+    }
+
+    public func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        writeWithoutResponseReadySubject.onNext(())
     }
 }
