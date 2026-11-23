@@ -138,6 +138,9 @@ open class BleDevice: NSObject {
     // 알림 활성화(CCCD 쓰기) 결과를 기다리는 요청. didUpdateNotificationStateFor 에서 끝냄
     fileprivate var notificationStateWaiters = AtomicValue([String: PublishSubject<Void>]())
     fileprivate var discoverSubject = PublishSubject<Any>()
+    // 특성 탐색이 아직 끝나지 않은 서비스. 모두 끝나야 탐색을 완료(CONNECTED)함.
+    // 객체 식별자로 두어 이전 연결의 늦은 콜백은 무시함
+    fileprivate var pendingServiceDiscoveries = AtomicValue(Set<ObjectIdentifier>())
     fileprivate var discoverCompletable: Completable {
         return discoverSubject.ignoreElements().asCompletable()
     }
@@ -225,6 +228,7 @@ open class BleDevice: NSObject {
     
     fileprivate func discover() {
         characteristicSubject = ReplaySubject<CBCharacteristic>.createUnbounded()
+        pendingServiceDiscoveries.value = []
         connectionState = .DISCOVERING
         peripheral.discoverServices(nil)
     }
@@ -726,15 +730,25 @@ open class BleDevice: NSObject {
 extension BleDevice: CBPeripheralDelegate {
     //CBPeripheralDelegate Override Methods
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        discoverSubject.onCompleted()
         if let error = error {
             debugPrint("error : peripheral didDiscoverServices: \(peripheral.name ?? peripheral.identifier.uuidString), error: \(error.localizedDescription)")
-        } else {
-            self.peripheral = peripheral
-            // 탐색 결과가 nil 이어도 크래시하지 않도록 강제 언래핑하지 않음
-            for service in peripheral.services ?? [] {
-                peripheral.discoverCharacteristics(nil, for: service)
-            }
+            // 예전처럼 탐색 오류여도 연결은 진행함 (명령은 특성을 찾지 못해 실패함)
+            discoverSubject.onCompleted()
+            return
+        }
+        self.peripheral = peripheral
+        // 탐색 결과가 nil 이어도 크래시하지 않도록 강제 언래핑하지 않음
+        let services = peripheral.services ?? []
+        if services.isEmpty {
+            discoverSubject.onCompleted()
+            return
+        }
+        // 예전에는 여기서 바로 탐색을 완료해, 특성 탐색이 끝나기 전에 CONNECTED 가 되어 첫 명령이
+        // getCharacteristic 의 1초 대기 안에 특성을 찾지 못하고 noElements 로 실패할 수 있었음.
+        // 모든 서비스의 특성 탐색이 끝난 뒤 완료함
+        pendingServiceDiscoveries.value = Set(services.map { ObjectIdentifier($0) })
+        for service in services {
+            peripheral.discoverCharacteristics(nil, for: service)
         }
     }
     
@@ -742,10 +756,20 @@ extension BleDevice: CBPeripheralDelegate {
         if let error = error {
             // 탐색이 오류로 끝나면 service.characteristics 가 nil 이므로 강제 언래핑하면 크래시함
             debugPrint("error : peripheral didDiscoverCharacteristicsFor: \(service.uuid.uuidString), error: \(error.localizedDescription)")
-            return
+        } else {
+            for characteristic in service.characteristics ?? [] {
+                characteristicSubject.on(.next(characteristic))
+            }
         }
-        for characteristic in service.characteristics ?? [] {
-            characteristicSubject.on(.next(characteristic))
+        // 오류로 끝난 서비스도 끝난 것으로 셈. 마지막 서비스가 끝나면 탐색 완료
+        let allDone = pendingServiceDiscoveries.acquire { pending -> Bool in
+            guard pending.remove(ObjectIdentifier(service)) != nil else {
+                return false
+            }
+            return pending.isEmpty
+        }
+        if allDone {
+            discoverSubject.onCompleted()
         }
     }
     
