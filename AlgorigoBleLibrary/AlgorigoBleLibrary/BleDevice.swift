@@ -728,6 +728,13 @@ open class BleDevice: NSObject {
 }
 
 extension BleDevice: CBPeripheralDelegate {
+    /// 이 특성에 대기 중인 읽기/쓰기 요청이 있으면 맵에서 꺼냄 (확인과 제거를 한 번에)
+    fileprivate func takePendingRequest(for characteristic: CBCharacteristic) -> (subject: ReplaySubject<Data>, data: Data)? {
+        characteristicDic.acquire { dict in
+            dict.removeValue(forKey: characteristic.uuid.uuidString)
+        }
+    }
+
     //CBPeripheralDelegate Override Methods
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         if let error = error {
@@ -774,10 +781,8 @@ extension BleDevice: CBPeripheralDelegate {
     }
     
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        if let subjectAndData = characteristicDic.value[characteristic.uuid.uuidString] {
-            characteristicDic.mutate({ dict in
-                dict.removeValue(forKey: characteristic.uuid.uuidString)
-            })
+        // 대기 중인 읽기를 확인하고 꺼내는 일을 한 번에 함 (예전에는 읽기와 제거가 나뉘어 그 사이에 다른 스레드가 끼어들 수 있었음)
+        if let subjectAndData = takePendingRequest(for: characteristic) {
             // 읽기가 실패하면 이전 값을 성공으로 돌려주지 않고 오류를 전달
             if let error = error {
                 subjectAndData.subject.on(.error(error))
@@ -794,10 +799,7 @@ extension BleDevice: CBPeripheralDelegate {
     }
     
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        if let subjectAndData = characteristicDic.value[characteristic.uuid.uuidString] {
-            characteristicDic.mutate { dict in
-                dict.removeValue(forKey: characteristic.uuid.uuidString)
-            }
+        if let subjectAndData = takePendingRequest(for: characteristic) {
             // 쓰기가 실패하면 보낸 데이터를 성공으로 돌려주지 않고 오류를 전달
             if let error = error {
                 subjectAndData.subject.on(.error(error))
