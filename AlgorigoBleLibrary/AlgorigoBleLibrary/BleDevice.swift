@@ -726,14 +726,20 @@ extension BleDevice: CBPeripheralDelegate {
             debugPrint("error : peripheral didDiscoverServices: \(peripheral.name ?? peripheral.identifier.uuidString), error: \(error.localizedDescription)")
         } else {
             self.peripheral = peripheral
-            for service in peripheral.services! {
+            // 탐색 결과가 nil 이어도 크래시하지 않도록 강제 언래핑하지 않음
+            for service in peripheral.services ?? [] {
                 peripheral.discoverCharacteristics(nil, for: service)
             }
         }
     }
     
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        for characteristic in service.characteristics! {
+        if let error = error {
+            // 탐색이 오류로 끝나면 service.characteristics 가 nil 이므로 강제 언래핑하면 크래시함
+            debugPrint("error : peripheral didDiscoverCharacteristicsFor: \(service.uuid.uuidString), error: \(error.localizedDescription)")
+            return
+        }
+        for characteristic in service.characteristics ?? [] {
             characteristicSubject.on(.next(characteristic))
         }
     }
