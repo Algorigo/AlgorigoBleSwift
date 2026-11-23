@@ -188,21 +188,26 @@ extension ViewController : DeviceTableViewCellDelegate {
                         return Single.just(results)
                     }
             }
-            .flatMapCompletable { results in
-                if let targetWifi = results.first(where: { $0.ssid == "algorigo_tp5G" }) {
-                    print("Found target SSID: \(targetWifi.ssid), starting provisioning")
-                    return device.cleanProvisioning()
-                        .do(onCompleted: {
-                            print("Cleaning completed")
-                        })
-                        .andThen(device.startProvisioning(provisioningWifiInfo: targetWifi, password: "dkfrhflrh24223#"))
-                        .do(onCompleted: {
-                            print("Provisioning completed for SSID: \(targetWifi.ssid)")
-                        })
-                } else {
-                    print("SSID 'algorigo_tp5G' not found. Skipping provisioning.")
+            .observe(on: MainScheduler.instance)
+            .flatMap { [weak self] results -> Single<(BleDevice.ProvisioningWifiInfo, String)?> in
+                // 예제에 실제 Wi-Fi 자격 증명을 넣지 않고 실행할 때 입력받음
+                guard let self = self else { return Single.just(nil) }
+                return self.promptWifiCredentials(results: results)
+            }
+            .flatMapCompletable { selection in
+                guard let (targetWifi, password) = selection else {
+                    print("Provisioning skipped.")
                     return Completable.empty()
                 }
+                print("Found target SSID: \(targetWifi.ssid), starting provisioning")
+                return device.cleanProvisioning()
+                    .do(onCompleted: {
+                        print("Cleaning completed")
+                    })
+                    .andThen(device.startProvisioning(provisioningWifiInfo: targetWifi, password: password))
+                    .do(onCompleted: {
+                        print("Provisioning completed for SSID: \(targetWifi.ssid)")
+                    })
             }
         
             .subscribe(onCompleted: {
@@ -210,6 +215,36 @@ extension ViewController : DeviceTableViewCellDelegate {
             }, onError: { error in
                 print("BLE Test Error: \(error.localizedDescription)")
             })
+    }
+    
+    /// 프로비저닝할 Wi-Fi 의 SSID 와 비밀번호를 입력받음. 스캔 결과에 없는 SSID 거나 취소하면 nil
+    private func promptWifiCredentials(results: [BleDevice.ProvisioningWifiInfo]) -> Single<(BleDevice.ProvisioningWifiInfo, String)?> {
+        return Single.create { [weak self] single in
+            let alert = UIAlertController(title: "Wi-Fi provisioning", message: "Enter the SSID and password to send to the device.", preferredStyle: .alert)
+            alert.addTextField { field in
+                field.placeholder = "SSID"
+                field.text = results.first?.ssid
+            }
+            alert.addTextField { field in
+                field.placeholder = "Password"
+                field.isSecureTextEntry = true
+            }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+                single(.success(nil))
+            })
+            alert.addAction(UIAlertAction(title: "Provision", style: .default) { _ in
+                let ssid = alert.textFields?[0].text ?? ""
+                let password = alert.textFields?[1].text ?? ""
+                if let wifi = results.first(where: { $0.ssid == ssid }) {
+                    single(.success((wifi, password)))
+                } else {
+                    print("SSID '\(ssid)' not found in scan results. Skipping provisioning.")
+                    single(.success(nil))
+                }
+            })
+            self?.present(alert, animated: true)
+            return Disposables.create()
+        }
     }
     
     func handleConncectBtn(device: BleDevice) {
