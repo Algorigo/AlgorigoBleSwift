@@ -135,6 +135,8 @@ open class BleDevice: NSObject {
     fileprivate var characteristicDic = AtomicValue([String: (subject: ReplaySubject<Data>, data: Data)]())
     fileprivate var notificationObservableDic: [String: (observable: Observable<Observable<Data>>, subject: ReplaySubject<Observable<Data>>)] = [:]
     fileprivate var notificationDic: [String: PublishSubject<Data>] = [:]
+    // 알림 활성화(CCCD 쓰기) 결과를 기다리는 요청. didUpdateNotificationStateFor 에서 끝냄
+    fileprivate var notificationStateWaiters = AtomicValue([String: PublishSubject<Void>]())
     fileprivate var discoverSubject = PublishSubject<Any>()
     fileprivate var discoverCompletable: Completable {
         return discoverSubject.ignoreElements().asCompletable()
@@ -637,15 +639,29 @@ open class BleDevice: NSObject {
             })
     }
     
+    /// 알림을 켜고 didUpdateNotificationStateFor 로 결과를 받은 뒤에 스트림을 내보냄.
+    /// 예전에는 setNotifyValue 직후 바로 내보내 CCCD 쓰기 실패를 알 수 없었음. 실패하거나 3초 안에 결과가 없으면 오류로 끝냄
     fileprivate func processNotificationEnableData(subject: ReplaySubject<Observable<Data>>, characteristicUuid: String) {
         _ = getConnectedCompletable()
             .andThen(getCharacteristic(uuid: characteristicUuid))
             .flatMapCompletable({ (characteristic) -> Completable in
-                Completable.create { (observer) -> Disposable in
-                    self.setCharacteristicNotificationInner(characteristic: characteristic, data: true)
-                    observer(.completed)
-                    return Disposables.create()
-                }
+                let waiter = PublishSubject<Void>()
+                self.notificationStateWaiters.mutate { $0[characteristicUuid] = waiter }
+                return waiter
+                    .take(1)
+                    .ignoreElements()
+                    .asCompletable()
+                    .do(onSubscribed: {
+                        self.setCharacteristicNotificationInner(characteristic: characteristic, data: true)
+                    })
+                    .timeout(DispatchTimeInterval.seconds(3), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
+                    .do(onDispose: {
+                        self.notificationStateWaiters.mutate { waiters in
+                            if waiters[characteristicUuid] === waiter {
+                                waiters.removeValue(forKey: characteristicUuid)
+                            }
+                        }
+                    })
             })
             .subscribe(onCompleted: {
                 let dataSubject = PublishSubject<Data>()
@@ -768,6 +784,16 @@ extension BleDevice: CBPeripheralDelegate {
     }
     
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        let uuid = characteristic.uuid.uuidString
+        let waiter = notificationStateWaiters.acquire { waiters in
+            waiters.removeValue(forKey: uuid)
+        }
+        if let error = error {
+            debugPrint("error : peripheral didUpdateNotificationStateFor: \(uuid), error: \(error.localizedDescription)")
+            waiter?.onError(error)
+        } else {
+            waiter?.onNext(())
+        }
     }
     
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor descriptor: CBDescriptor, error: Error?) {
