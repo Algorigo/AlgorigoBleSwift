@@ -743,9 +743,18 @@ extension BleDevice: CBPeripheralDelegate {
             characteristicDic.mutate({ dict in
                 dict.removeValue(forKey: characteristic.uuid.uuidString)
             })
-            subjectAndData.subject.on(.next(characteristic.value ?? subjectAndData.data))
+            // 읽기가 실패하면 이전 값을 성공으로 돌려주지 않고 오류를 전달
+            if let error = error {
+                subjectAndData.subject.on(.error(error))
+            } else {
+                subjectAndData.subject.on(.next(characteristic.value ?? subjectAndData.data))
+            }
         } else if let subject = notificationDic[characteristic.uuid.uuidString], let _value = characteristic.value {
-            subject.on(.next(_value))
+            if let error = error {
+                debugPrint("error : peripheral didUpdateValueFor notification: \(characteristic.uuid.uuidString), error: \(error.localizedDescription)")
+            } else {
+                subject.on(.next(_value))
+            }
         }
     }
     
@@ -754,7 +763,12 @@ extension BleDevice: CBPeripheralDelegate {
             characteristicDic.mutate { dict in
                 dict.removeValue(forKey: characteristic.uuid.uuidString)
             }
-            subjectAndData.subject.on(.next(characteristic.value ?? subjectAndData.data))
+            // 쓰기가 실패하면 보낸 데이터를 성공으로 돌려주지 않고 오류를 전달
+            if let error = error {
+                subjectAndData.subject.on(.error(error))
+            } else {
+                subjectAndData.subject.on(.next(characteristic.value ?? subjectAndData.data))
+            }
         }
     }
     
