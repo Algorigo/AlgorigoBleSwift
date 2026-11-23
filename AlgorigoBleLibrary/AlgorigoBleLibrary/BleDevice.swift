@@ -105,8 +105,15 @@ open class BleDevice: NSObject {
     // 예전 pushQueue 는 대기 중에 구독을 해제해도 요청이 큐에 남아 나중에 실행되었고(취소한 쓰기가 기기에 전달됨),
     // 해제할 때마다 다음 요청을 시작해 진행 중인 GATT 작업과 겹칠 수 있었음
     static let requestQueue = RequestQueue()
-    // 큐가 한 기기 때문에 멈추지 않도록, 연결 대기부터 응답까지 한 요청이 쓸 수 있는 최대 시간
-    static let requestTimeoutSeconds = 15
+    /// 읽기/쓰기 응답을 기다리는 기본 시간(초). readCharacteristic(uuid:timeout:) 등으로 요청마다 바꿀 수 있음
+    public static let defaultResponseTimeout: TimeInterval = 3
+    // 큐가 한 기기 때문에 멈추지 않도록, 한 요청이 쓸 수 있는 최대 시간 = 응답 대기 + 이 여유(연결 대기, 특성 찾기).
+    // 기본값이면 3 + 12 = 15초로 예전과 같음
+    static let requestOverheadSeconds: TimeInterval = 12
+
+    static func dispatchInterval(_ seconds: TimeInterval) -> DispatchTimeInterval {
+        .milliseconds(Int((seconds * 1000).rounded()))
+    }
     
     var connectionStateSubject = ReplaySubject<ConnectionState>.create(bufferSize: 1)
     public var connectionStateObservable: Observable<ConnectionState> {
@@ -275,14 +282,24 @@ open class BleDevice: NSObject {
     }
     
     public func readCharacteristic(uuid: String) -> Single<Data> {
+        return readCharacteristic(uuid: uuid, timeout: BleDevice.defaultResponseTimeout)
+    }
+
+    /// - Parameter timeout: 응답(didUpdateValueFor)을 기다리는 최대 시간(초). 느린 기기에 맞춰 늘릴 수 있음
+    public func readCharacteristic(uuid: String, timeout: TimeInterval) -> Single<Data> {
         return enqueueRequest { device, completion in
-            device.processReadCharacteristicData(characteristicUuid: uuid, completion: completion)
+            device.processReadCharacteristicData(characteristicUuid: uuid, responseTimeout: timeout, completion: completion)
         }
     }
     
     public func writeCharacteristic(uuid: String, data: Data) -> Single<Data> {
+        return writeCharacteristic(uuid: uuid, data: data, timeout: BleDevice.defaultResponseTimeout)
+    }
+
+    /// - Parameter timeout: 응답(didWriteValueFor)을 기다리는 최대 시간(초). 긴 쓰기나 느린 기기에 맞춰 늘릴 수 있음
+    public func writeCharacteristic(uuid: String, data: Data, timeout: TimeInterval) -> Single<Data> {
         return enqueueRequest { device, completion in
-            device.processWriteCharacteristicData(characteristicUuid: uuid, data: data, completion: completion)
+            device.processWriteCharacteristicData(characteristicUuid: uuid, data: data, responseTimeout: timeout, completion: completion)
         }
     }
     
@@ -585,7 +602,7 @@ open class BleDevice: NSObject {
         processNotificationDisableData(characteristicUuid: uuid)
     }
     
-    fileprivate func processReadCharacteristicData(characteristicUuid: String, completion: @escaping (Result<Data, Error>) -> Void) {
+    fileprivate func processReadCharacteristicData(characteristicUuid: String, responseTimeout: TimeInterval, completion: @escaping (Result<Data, Error>) -> Void) {
         _ = getConnectedCompletable()
             .andThen(getCharacteristic(uuid: characteristicUuid))
             .flatMap { (characteristic) -> Single<Data> in
@@ -599,14 +616,14 @@ open class BleDevice: NSObject {
                     return Disposables.create()
                 }
                 .andThen(dataSubject.firstOrError())
-                .timeout(DispatchTimeInterval.seconds(3), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
+                .timeout(BleDevice.dispatchInterval(responseTimeout), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
                 .do(onError: { (error) in
                     self.characteristicDic.mutate({ dict in
                         dict.removeValue(forKey: characteristicUuid)
                     })
                 })
             }
-            .timeout(DispatchTimeInterval.seconds(BleDevice.requestTimeoutSeconds), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
+            .timeout(BleDevice.dispatchInterval(responseTimeout + BleDevice.requestOverheadSeconds), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
             .subscribe(onSuccess: { (data) in
                 completion(.success(data))
             }, onFailure: { (error) in
@@ -614,7 +631,7 @@ open class BleDevice: NSObject {
             })
     }
     
-    fileprivate func processWriteCharacteristicData(characteristicUuid: String, data: Data, completion: @escaping (Result<Data, Error>) -> Void) {
+    fileprivate func processWriteCharacteristicData(characteristicUuid: String, data: Data, responseTimeout: TimeInterval, completion: @escaping (Result<Data, Error>) -> Void) {
         _ = getConnectedCompletable()
             .andThen(getCharacteristic(uuid: characteristicUuid))
             .flatMap { (characteristic) -> Single<Data> in
@@ -628,14 +645,14 @@ open class BleDevice: NSObject {
                     return Disposables.create()
                 }
                 .andThen(dataSubject.firstOrError())
-                .timeout(DispatchTimeInterval.seconds(3), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
+                .timeout(BleDevice.dispatchInterval(responseTimeout), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
                 .do(onError: { (error) in
                     self.characteristicDic.mutate { dict in
                         dict.removeValue(forKey: characteristicUuid)
                     }
                 })
             }
-            .timeout(DispatchTimeInterval.seconds(BleDevice.requestTimeoutSeconds), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
+            .timeout(BleDevice.dispatchInterval(responseTimeout + BleDevice.requestOverheadSeconds), scheduler: ConcurrentDispatchQueueScheduler(qos: .background))
             .subscribe(onSuccess: { (data) in
                 completion(.success(data))
             }, onFailure: { (error) in

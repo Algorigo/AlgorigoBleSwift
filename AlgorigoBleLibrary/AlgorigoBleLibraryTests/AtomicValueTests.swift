@@ -22,3 +22,17 @@ final class AtomicValueTests: XCTestCase {
         }
     }
 }
+
+final class ResponseTimeoutTests: XCTestCase {
+
+    func testDefaultTimeoutKeepsTheOldLimits() {
+        // 기본값이면 응답 3초, 요청 전체 15초로 예전과 같음
+        XCTAssertEqual(BleDevice.dispatchInterval(BleDevice.defaultResponseTimeout), .milliseconds(3000))
+        XCTAssertEqual(BleDevice.dispatchInterval(BleDevice.defaultResponseTimeout + BleDevice.requestOverheadSeconds), .milliseconds(15000))
+    }
+
+    func testFractionalSecondsAreConverted() {
+        XCTAssertEqual(BleDevice.dispatchInterval(0.5), .milliseconds(500))
+        XCTAssertEqual(BleDevice.dispatchInterval(10), .milliseconds(10000))
+    }
+}
