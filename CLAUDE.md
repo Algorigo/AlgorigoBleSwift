@@ -4,11 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-The repo is `AlgorigoBleSwift`, but the module, product, and pod are all named **`AlgorigoBleLibrary`**. It is Algorigo's Swift BLE-central library. It wraps CoreBluetooth in RxSwift 6 (RxSwift + RxRelay) and adds Wi-Fi provisioning over BLE through Nordic's `NordicWiFiProvisioner-BLE` (IOS-nRF-Wi-Fi-Provisioner `~> 2.1.1`).
+The Swift package product and module are named **`AlgorigoBleLibrary`**. The library wraps CoreBluetooth using RxSwift and RxRelay and provisions Wi-Fi over BLE with Nordic's `NordicWiFiProvisioner-BLE` product.
 
-It is distributed two ways from the same sources:
-- **SPM**: `Package.swift`, tools 5.2; iOS 13 / macOS 10.13.
-- **CocoaPods**: `AlgorigoBleLibrary.podspec`. Its `ios.deployment_target` is still `11.0`, which differs from SPM's iOS 13.
+The distribution manifest is `Package.swift`. It declares iOS 13 and macOS 10.13.
 
 Consumers resolve git tags. `SmartChairBle_iOS` depends on `0.2.7+` via SPM, and `AlgoHealth_iOS` gets it transitively through `AlgorigoPlatformSwift`.
 
@@ -22,18 +20,17 @@ Consumers resolve git tags. `SmartChairBle_iOS` depends on `0.2.7+` via SPM, and
 ```bash
 xcodebuild -list -workspace AlgorigoBleLibrary.xcworkspace     # schemes are auto-created, not committed
 xcodebuild -workspace AlgorigoBleLibrary.xcworkspace -scheme AlgorigoBleLibrary \
-  -destination 'generic/platform=iOS' build
+  -destination 'generic/platform=iOS' IPHONEOS_DEPLOYMENT_TARGET=15.0 build
 xcodebuild -workspace AlgorigoBleLibrary.xcworkspace -scheme App \
   -destination 'generic/platform=iOS Simulator' build
 xcodebuild test -workspace AlgorigoBleLibrary.xcworkspace -scheme AlgorigoBleLibrary \
   -destination 'platform=iOS Simulator,name=<device>' \
   -only-testing:AlgorigoBleLibraryTests/AlgorigoBleLibraryTests/testExample
-pod lib lint AlgorigoBleLibrary.podspec
 ```
 
 Tests are Xcode templates only. Real verification needs a physical device with BLE peripherals.
 
-**Adding a source file.** `Package.swift` (target `path`) and the podspec (`source_files`) both glob `AlgorigoBleLibrary/AlgorigoBleLibrary/*.swift`. The framework `.xcodeproj` uses explicit file references, so a new file must also be added to that target by hand. Keep the podspec, `Package.swift`, and project dependency versions in sync. Today the project's RxSwift minimum is 6.2.0, while SPM and the podspec use 6.5.0.
+**Adding a source file.** SwiftPM includes Swift files under the target path in `Package.swift`. The framework Xcode project uses explicit file references, so add the file to its target too. Keep its package requirements aligned with `Package.swift`.
 
 ## Architecture
 
@@ -70,9 +67,8 @@ Tests are Xcode templates only. Real verification needs a physical device with B
 
 ## Releasing
 
-Git-flow: `master`, `develop`, `release/X.Y.Z`, `feature/*`. A release commit `version name X.Y.Z` bumps three places:
-- `spec.version` in `AlgorigoBleLibrary.podspec`.
+Git-flow: `master`, `develop`, `release/X.Y.Z`, `feature/*`. A release commit `version name X.Y.Z` updates two places:
 - `AlgorigoBleLibrary.version` in `AlgorigoBleLibrary/AlgorigoBleLibrary/AlgorigoBleLibrary.swift`.
 - The `version name :` line in `README.md`.
 
-The tag is the bare version (`0.2.7`, no `v`) and must equal `spec.version`, because the podspec `:tag` is `#{spec.version}`. Commit messages are mostly Korean.
+Use the bare release version as the Git tag (for example, `0.2.7`). Commit messages are mostly Korean.
