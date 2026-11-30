@@ -8,9 +8,6 @@
       location = "group:README.md">
    </FileRef>
    <FileRef
-      location = "group:AlgorigoBleLibrary.podspec">
-   </FileRef>
-   <FileRef
       location = "group:LICENSE.md">
    </FileRef>
    <FileRef
